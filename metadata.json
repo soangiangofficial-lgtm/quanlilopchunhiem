@@ -1,0 +1,5 @@
+{
+  "name": "GVCN_LMSV4(28/01/2026)",
+  "description": "Hệ thống quản lý lớp học dành cho giáo viên chủ nhiệm và phụ huynh/học sinh với kiến trúc Data Provider tách biệt.",
+  "requestFramePermissions": []
+}
