@@ -1,13 +1,15 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import provider from '../../core/provider';
 import { Question, QuestionType } from '../../core/types';
-import { Plus, Trash2, Edit, Save, ArrowRight, X } from 'lucide-react';
+import { Plus, Trash2, Edit, Save, ArrowRight, X, Upload, Download } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 const QuestionBank: React.FC = () => {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Form State
   const [qContent, setQContent] = useState('');
@@ -113,6 +115,116 @@ const QuestionBank: React.FC = () => {
      }
   };
 
+  // --- EXCEL IMPORT/EXPORT LOGIC ---
+
+  const handleDownloadTemplate = () => {
+    const headers = ['Loại câu hỏi', 'Nội dung câu hỏi', 'Điểm', 'Các phương án (Ngăn cách bởi dấu |)', 'Đáp án đúng'];
+    const sampleData = [
+      ['Lựa chọn', 'Thủ đô của Việt Nam là gì?', 10, 'Hà Nội|Hồ Chí Minh|Đà Nẵng|Huế', 'Hà Nội'],
+      ['Trả lời ngắn', 'Một năm có bao nhiêu tháng?', 10, '', '12'],
+      ['Sắp xếp', 'Sắp xếp các số theo thứ tự tăng dần', 10, '1|5|10|20', '1|5|10|20'],
+      ['Ghép cặp', 'Ghép quốc gia và thủ đô (Vế trái:Vế phải)', 10, 'Việt Nam:Hà Nội|Pháp:Paris|Mỹ:Washington', ''],
+      ['Lưu ý', 'Loại câu hỏi gồm: Lựa chọn, Trả lời ngắn, Sắp xếp, Ghép cặp. Với Ghép cặp dùng dấu : để nối cặp.', 0, '', '']
+    ];
+
+    const worksheet = XLSX.utils.aoa_to_sheet([headers, ...sampleData]);
+    // Auto-width columns roughly
+    const wscols = [{wch: 15}, {wch: 40}, {wch: 10}, {wch: 40}, {wch: 20}];
+    worksheet['!cols'] = wscols;
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Mau_Cau_Hoi");
+    XLSX.writeFile(workbook, "Mau_Ngan_Hang_Cau_Hoi.xlsx");
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (evt) => {
+      try {
+        const bstr = evt.target?.result;
+        const wb = XLSX.read(bstr, { type: 'binary' });
+        const wsName = wb.SheetNames[0];
+        const ws = wb.Sheets[wsName];
+        const data = XLSX.utils.sheet_to_json(ws);
+
+        if (data.length === 0) {
+          alert('File không có dữ liệu.');
+          return;
+        }
+
+        let count = 0;
+        for (const row of data as any[]) {
+          const typeRaw = row['Loại câu hỏi'] || '';
+          const content = row['Nội dung câu hỏi'];
+          const points = Number(row['Điểm']) || 10;
+          const optionsRaw = row['Các phương án (Ngăn cách bởi dấu |)'] || '';
+          const correctRaw = row['Đáp án đúng'] || '';
+
+          if (!content || !typeRaw) continue; // Skip invalid rows
+
+          let type: QuestionType = QuestionType.MULTIPLE_CHOICE;
+          let optionsJson = '[]';
+          let correctAnswerJson = '""';
+
+          // Map Type
+          const t = typeRaw.toString().toLowerCase();
+          if (t.includes('lựa chọn') || t.includes('trắc nghiệm')) type = QuestionType.MULTIPLE_CHOICE;
+          else if (t.includes('ngắn')) type = QuestionType.SHORT_ANSWER;
+          else if (t.includes('sắp xếp')) type = QuestionType.SORTING;
+          else if (t.includes('ghép')) type = QuestionType.MATCHING;
+          else continue; // Unknown type
+
+          // Process Data based on Type
+          if (type === QuestionType.MULTIPLE_CHOICE) {
+            const opts = optionsRaw.toString().split('|').map((s: string) => s.trim()).filter((s: string) => s);
+            optionsJson = JSON.stringify(opts);
+            correctAnswerJson = JSON.stringify(correctRaw.toString().trim());
+          } else if (type === QuestionType.SHORT_ANSWER) {
+            correctAnswerJson = JSON.stringify(correctRaw.toString().trim());
+          } else if (type === QuestionType.SORTING) {
+            // Assume input in optionsRaw is the CORRECT order
+            const opts = optionsRaw.toString().split('|').map((s: string) => s.trim()).filter((s: string) => s);
+            optionsJson = JSON.stringify(opts);
+            correctAnswerJson = JSON.stringify(opts);
+          } else if (type === QuestionType.MATCHING) {
+             // Expect format "Key:Value|Key2:Value2"
+             const pairsRaw = optionsRaw.toString().split('|');
+             const pairs = pairsRaw.map((p: string) => {
+               const [k, v] = p.split(':');
+               return { key: k?.trim() || '', value: v?.trim() || '' };
+             }).filter((p: any) => p.key && p.value);
+             optionsJson = JSON.stringify(pairs);
+             correctAnswerJson = '[]';
+          }
+
+          const newQ: Question = {
+            id: crypto.randomUUID(),
+            type,
+            content,
+            points,
+            optionsJson,
+            correctAnswerJson
+          };
+
+          await provider.addQuestion(newQ);
+          count++;
+        }
+
+        alert(`Đã nhập thành công ${count} câu hỏi.`);
+        loadQuestions();
+      } catch (err) {
+        console.error(err);
+        alert('Lỗi khi đọc file. Vui lòng kiểm tra lại định dạng.');
+      } finally {
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
+    };
+    reader.readAsBinaryString(file);
+  };
+
   // UI Helpers
   const renderOptionInputs = () => {
      if (qType === QuestionType.MULTIPLE_CHOICE) {
@@ -213,14 +325,35 @@ const QuestionBank: React.FC = () => {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-3">
         <h1 className="text-2xl font-bold text-gray-800">Ngân Hàng Câu Hỏi</h1>
-        <button 
-          onClick={() => handleOpenModal()}
-          className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-        >
-          <Plus size={18} className="mr-2" /> Thêm câu hỏi
-        </button>
+        <div className="flex gap-2">
+           <input 
+              type="file" 
+              ref={fileInputRef} 
+              onChange={handleFileUpload} 
+              hidden 
+              accept=".xlsx, .xls" 
+           />
+           <button 
+             onClick={handleDownloadTemplate} 
+             className="flex items-center px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 whitespace-nowrap"
+           >
+             <Download size={18} className="mr-2" /> Tải mẫu
+           </button>
+           <button 
+             onClick={() => fileInputRef.current?.click()}
+             className="flex items-center px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 whitespace-nowrap"
+           >
+             <Upload size={18} className="mr-2" /> Nhập Excel
+           </button>
+           <button 
+             onClick={() => handleOpenModal()}
+             className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 whitespace-nowrap"
+           >
+             <Plus size={18} className="mr-2" /> Thêm câu hỏi
+           </button>
+        </div>
       </div>
 
       <div className="grid gap-4">
@@ -250,6 +383,7 @@ const QuestionBank: React.FC = () => {
               </div>
            </div>
          ))}
+         {questions.length === 0 && <div className="text-center text-gray-500 py-8">Chưa có câu hỏi nào.</div>}
       </div>
 
       {isModalOpen && (

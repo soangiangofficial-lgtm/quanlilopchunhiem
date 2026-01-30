@@ -173,3 +173,12 @@ export interface Question {
   correctAnswerJson: string; // JSON string (MC: correct option, Short: text, Sort: ordered array, Match: pairs)
   points: number;
 }
+
+export interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: string; // Emoji or Lucide icon name
+  minXp: number;
+  color: string;
+}

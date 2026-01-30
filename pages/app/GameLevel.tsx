@@ -1,8 +1,17 @@
 
 import React, { useEffect, useState } from 'react';
 import provider from '../../core/provider';
-import { Student, Question, QuestionType } from '../../core/types';
-import { Trophy, Star, ArrowUp, ArrowDown, RefreshCw, CheckCircle, XCircle } from 'lucide-react';
+import { Student, Question, QuestionType, Achievement } from '../../core/types';
+import { Trophy, Star, ArrowUp, ArrowDown, RefreshCw, CheckCircle, XCircle, Award } from 'lucide-react';
+
+// Re-using badges definition (Ideally this should be in a shared constant file)
+const BADGES: Achievement[] = [
+  { id: 'b1', title: 'Tân Binh', description: 'Bắt đầu hành trình học tập', minXp: 0, icon: '🌱', color: 'bg-green-100 text-green-600' },
+  { id: 'b2', title: 'Siêu Trí Nhớ', description: 'Đạt 100 điểm kinh nghiệm', minXp: 100, icon: '🧠', color: 'bg-blue-100 text-blue-600' },
+  { id: 'b3', title: 'Ong Chăm Chỉ', description: 'Đạt 500 điểm kinh nghiệm', minXp: 500, icon: '🐝', color: 'bg-yellow-100 text-yellow-600' },
+  { id: 'b4', title: 'Kiện Tướng', description: 'Đạt level 10 (1000 XP)', minXp: 1000, icon: '🛡️', color: 'bg-purple-100 text-purple-600' },
+  { id: 'b5', title: 'Huyền Thoại', description: 'Đạt 5000 điểm kinh nghiệm', minXp: 5000, icon: '👑', color: 'bg-red-100 text-red-600' },
+];
 
 const GameLevel: React.FC = () => {
   const [student, setStudent] = useState<Student | null>(null);
@@ -10,6 +19,7 @@ const GameLevel: React.FC = () => {
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null);
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null);
   const [streak, setStreak] = useState(0);
+  const [earnedBadges, setEarnedBadges] = useState<Achievement[]>([]);
 
   // User input states
   const [userShortAns, setUserShortAns] = useState('');
@@ -21,8 +31,25 @@ const GameLevel: React.FC = () => {
 
   useEffect(() => {
     const init = async () => {
+      const user = await provider.getCurrentUser();
       const students = await provider.getStudents();
-      setStudent(students[0]); // Mock student
+      let currentStudent: Student | undefined;
+
+      // Find current student logic (simplified reuse)
+      if (user) {
+         if (user.linkedStudentId) currentStudent = students.find(s => s.id === user.linkedStudentId);
+         else if (user.role === 'STUDENT') currentStudent = students.find(s => s.fullName.trim() === user.fullName.trim());
+      }
+      
+      // Fallback for demo if no proper login
+      if (!currentStudent && students.length > 0) currentStudent = students[0];
+
+      setStudent(currentStudent || null);
+      if (currentStudent) {
+         const myBadges = BADGES.filter(b => (currentStudent?.xp || 0) >= b.minXp);
+         setEarnedBadges(myBadges);
+      }
+
       const qList = await provider.getQuestions();
       setQuestions(qList);
     };
@@ -119,6 +146,11 @@ const GameLevel: React.FC = () => {
         setStreak(streak + 1);
         const updatedStudent = await provider.updateStudentXP(student.id, currentQuestion.points);
         setStudent(updatedStudent);
+        
+        // Update badges immediately
+        const newBadges = BADGES.filter(b => updatedStudent.xp >= b.minXp);
+        setEarnedBadges(newBadges);
+
      } else {
         setFeedback('wrong');
         setStreak(0);
@@ -127,26 +159,38 @@ const GameLevel: React.FC = () => {
 
   if (!student) return <div className="p-6">Đang tải...</div>;
 
-  const currentLevelXP = getNextLevelXP(student.level);
   const progressPercent = (student.xp % 100) / 100 * 100; // Simplified for demo (100 per level)
 
   return (
-    <div className="max-w-3xl mx-auto">
+    <div className="max-w-4xl mx-auto">
       {/* Header Info */}
-      <div className="bg-gradient-to-r from-indigo-500 to-purple-600 rounded-xl p-6 text-white shadow-lg mb-6 flex justify-between items-center">
-         <div>
+      <div className="bg-gradient-to-r from-indigo-500 to-purple-600 rounded-xl p-6 text-white shadow-lg mb-6 flex flex-col md:flex-row justify-between items-center gap-4">
+         <div className="flex-1">
             <h1 className="text-2xl font-bold mb-1">Cấp độ {student.level}</h1>
             <p className="opacity-90">{student.fullName}</p>
          </div>
-         <div className="text-right">
-            <div className="flex items-center gap-2 mb-1">
+         
+         {/* Badges Mini View */}
+         <div className="flex gap-1 bg-white bg-opacity-10 p-2 rounded-lg">
+            {BADGES.map(b => {
+                const earned = earnedBadges.some(eb => eb.id === b.id);
+                return (
+                   <div key={b.id} className={`w-8 h-8 flex items-center justify-center rounded-full text-sm ${earned ? 'bg-white text-yellow-600 shadow' : 'bg-black bg-opacity-20 opacity-30 grayscale'}`} title={b.title}>
+                      {b.icon}
+                   </div>
+                )
+            })}
+         </div>
+
+         <div className="text-right min-w-[150px]">
+            <div className="flex items-center justify-end gap-2 mb-1">
                <Trophy className="text-yellow-300" />
                <span className="text-2xl font-bold">{student.xp} XP</span>
             </div>
-            <div className="w-32 h-2 bg-black bg-opacity-20 rounded-full overflow-hidden">
+            <div className="w-full h-2 bg-black bg-opacity-20 rounded-full overflow-hidden">
                <div className="h-full bg-yellow-400 transition-all duration-500" style={{ width: `${progressPercent}%` }}></div>
             </div>
-            <p className="text-xs mt-1 opacity-75">Tiếp theo: {student.xp + (100 - (student.xp % 100))} XP</p>
+            <p className="text-xs mt-1 opacity-75">Tiếp theo: {100 - (student.xp % 100)} XP nữa</p>
          </div>
       </div>
 
@@ -157,6 +201,19 @@ const GameLevel: React.FC = () => {
            </div>
            <h2 className="text-xl font-bold text-gray-800 mb-2">Sẵn sàng luyện tập?</h2>
            <p className="text-gray-500 mb-6">Trả lời câu hỏi để tích lũy XP và thăng cấp!</p>
+           
+           <div className="mb-8">
+              <p className="text-sm font-bold text-gray-600 mb-3 uppercase tracking-wide">Thành tích của bạn</p>
+              <div className="flex flex-wrap justify-center gap-4">
+                 {earnedBadges.length > 0 ? earnedBadges.map(b => (
+                    <div key={b.id} className="flex flex-col items-center bg-gray-50 p-3 rounded-lg border border-gray-200 w-24">
+                       <span className="text-2xl mb-1">{b.icon}</span>
+                       <span className="text-xs font-bold text-gray-700">{b.title}</span>
+                    </div>
+                 )) : <p className="text-sm text-gray-400">Chưa có huy hiệu nào.</p>}
+              </div>
+           </div>
+
            <button 
              onClick={handleStartGame}
              className="px-8 py-3 bg-blue-600 text-white font-bold rounded-full hover:bg-blue-700 shadow-lg transition-transform hover:scale-105"
@@ -165,18 +222,18 @@ const GameLevel: React.FC = () => {
            </button>
         </div>
       ) : (
-        <div className="bg-white rounded-xl shadow-sm p-6 relative overflow-hidden">
+        <div className="bg-white rounded-xl shadow-sm p-6 relative overflow-hidden min-h-[400px]">
            {/* Feedback Overlay */}
            {feedback && (
              <div className={`absolute inset-0 flex flex-col items-center justify-center z-10 bg-white bg-opacity-95 transition-opacity`}>
                 {feedback === 'correct' ? (
-                   <div className="text-center">
+                   <div className="text-center animate-bounce-short">
                       <CheckCircle size={64} className="text-green-500 mx-auto mb-2" />
                       <h2 className="text-2xl font-bold text-green-600">Chính xác!</h2>
                       <p className="text-gray-600">Bạn nhận được +{currentQuestion.points} XP</p>
                    </div>
                 ) : (
-                   <div className="text-center">
+                   <div className="text-center animate-shake">
                       <XCircle size={64} className="text-red-500 mx-auto mb-2" />
                       <h2 className="text-2xl font-bold text-red-600">Chưa đúng rồi</h2>
                       <p className="text-gray-600">Hãy cố gắng lần sau nhé!</p>

@@ -170,6 +170,7 @@ const Layout: React.FC<LayoutProps> = ({ children, role }) => {
              {syncStatus === 'SYNCING' && <span className="text-xs text-blue-600">Đang đồng bộ...</span>}
              {syncStatus === 'ERROR' && <span className="text-xs text-red-600 flex items-center"><WifiOff size={12} className="mr-1"/> Lỗi kết nối</span>}
              {syncStatus === 'IDLE' && <span className="text-xs text-green-600 flex items-center"><Check size={12} className="mr-1"/> Đã cập nhật</span>}
+             {syncStatus === 'NOT_CONFIGURED' && <span className="text-xs text-orange-600 flex items-center"><WifiOff size={12} className="mr-1"/> Chưa cấu hình</span>}
            </div>
            {lastSync && syncStatus !== 'SYNCING' && (
              <p className="text-[10px] text-gray-400 mt-1">

@@ -1,0 +1,10 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Cấu hình redirect cho React Router (SPA)
+# Mọi request không khớp file tĩnh sẽ đổ về index.html để React xử lý
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -75,10 +75,17 @@ const UsersPage: React.FC = () => {
     }
   };
 
-  const filteredUsers = users.filter(u => 
-    u.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    u.fullName.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredUsers = users.filter(u => {
+    const matchesSearch = u.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          u.fullName.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    // Logic ẩn tài khoản ADMIN:
+    // Nếu người dùng hiện tại (currentUser) KHÔNG phải là ADMIN,
+    // thì ẩn tất cả các user có role là ADMIN.
+    const isVisible = currentUser?.role === 'ADMIN' ? true : u.role !== 'ADMIN';
+
+    return matchesSearch && isVisible;
+  });
 
   const getStudentName = (id?: string) => {
     if (!id) return '';
@@ -162,7 +169,7 @@ const UsersPage: React.FC = () => {
               </tr>
             ))}
             {filteredUsers.length === 0 && (
-              <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">Không tìm thấy tài khoản nào.</td></tr>
+              <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">Không tìm thấy tài khoản nào phù hợp.</td></tr>
             )}
           </tbody>
         </table>
@@ -202,7 +209,7 @@ const UsersPage: React.FC = () => {
                    <option value="STUDENT">HỌC SINH</option>
                    <option value="PARENT">PHỤ HUYNH</option>
                    <option value="TEACHER">GIÁO VIÊN</option>
-                   <option value="ADMIN">QUẢN TRỊ</option>
+                   {currentUser?.role === 'ADMIN' && <option value="ADMIN">QUẢN TRỊ</option>}
                 </select>
               </div>
 

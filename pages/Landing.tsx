@@ -2,10 +2,11 @@
 import React, { useState, useEffect } from 'react';
 import * as ReactRouterDOM from 'react-router-dom';
 import provider from '../core/provider';
+import { SyncStatus } from '../core/dataProvider';
 import { UserRole } from '../core/types';
 import { 
   LogIn, UserPlus, BookOpen, Facebook, Youtube, Phone, 
-  Wifi, ShieldCheck, User, Lock, ExternalLink, Smile, Loader2
+  ShieldCheck, User, Lock, Smile, Loader2, RefreshCw, AlertTriangle
 } from 'lucide-react';
 
 const { useNavigate } = ReactRouterDOM;
@@ -23,6 +24,27 @@ const Landing: React.FC = () => {
   // Register State
   const [regFullName, setRegFullName] = useState('');
   const [regRole, setRegRole] = useState<UserRole>('STUDENT');
+
+  // Sync State
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('IDLE');
+  const [lastSync, setLastSync] = useState<Date | null>(null);
+
+  useEffect(() => {
+    // 1. Initialize to trigger auto-sync
+    provider.init();
+
+    // 2. Subscribe to sync updates
+    const state = provider.getSyncState();
+    setSyncStatus(state.status);
+    setLastSync(state.lastSync);
+
+    const unsubscribe = provider.subscribe((status, date) => {
+      setSyncStatus(status);
+      setLastSync(date);
+    });
+
+    return unsubscribe;
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,7 +71,7 @@ const Landing: React.FC = () => {
       }
     } catch (err: any) {
       console.error(err);
-      setError('Lỗi kết nối đến máy chủ');
+      setError('Lỗi kết nối: ' + (err.message || 'Không xác định'));
       setIsLoading(false);
     }
   };
@@ -79,6 +101,44 @@ const Landing: React.FC = () => {
     } catch (err: any) {
       setError(err.message || 'Đăng ký thất bại');
       setIsLoading(false);
+    }
+  };
+
+  const getSyncStatusUI = () => {
+    if (syncStatus === 'SYNCING') {
+       return (
+         <div className="flex items-center gap-2 text-yellow-100 animate-pulse">
+            <RefreshCw size={14} className="animate-spin" />
+            <span className="text-sm font-medium">Đang đồng bộ dữ liệu...</span>
+         </div>
+       );
+    } else if (syncStatus === 'ERROR') {
+       return (
+         <div className="flex items-center gap-2 text-red-200">
+            <AlertTriangle size={14} />
+            <span className="text-sm font-medium">Lỗi kết nối</span>
+         </div>
+       );
+    } else if (syncStatus === 'NOT_CONFIGURED') {
+       return (
+         <div className="flex items-center gap-2 text-orange-200">
+            <span className="relative flex h-3 w-3">
+               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
+               <span className="relative inline-flex rounded-full h-3 w-3 bg-orange-500"></span>
+            </span>
+            <span className="text-sm font-medium">Chưa kết nối API</span>
+         </div>
+       );
+    } else {
+       return (
+         <div className="flex items-center gap-2 text-green-200">
+            <span className="relative flex h-3 w-3">
+               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+               <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+            </span>
+            <span className="text-sm font-medium">Hệ thống sẵn sàng</span>
+         </div>
+       );
     }
   };
 
@@ -113,15 +173,17 @@ const Landing: React.FC = () => {
           </div>
 
           {/* Connection Status Box */}
-          <div className="relative z-10 bg-white/10 backdrop-blur-md p-4 rounded-xl border border-white/20">
-            <h3 className="text-sm font-bold uppercase tracking-wider mb-2 opacity-80">Trạng thái kết nối</h3>
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
-              </span>
-              <span className="text-sm font-medium">Hệ thống đang hoạt động ổn định</span>
-            </div>
+          <div className="relative z-10 bg-white/10 backdrop-blur-md p-4 rounded-xl border border-white/20 transition-all duration-300">
+            <h3 className="text-xs font-bold uppercase tracking-wider mb-2 opacity-80 flex justify-between">
+              TRẠNG THÁI DỮ LIỆU
+              {lastSync && <span className="normal-case opacity-70 font-normal">{lastSync.toLocaleTimeString()}</span>}
+            </h3>
+            {getSyncStatusUI()}
+            {syncStatus === 'NOT_CONFIGURED' && (
+                <p className="text-xs mt-2 text-orange-200 border-t border-white/10 pt-2">
+                    Hệ thống chưa được cấu hình kết nối. Vui lòng liên hệ quản trị viên.
+                </p>
+            )}
           </div>
         </div>
 
@@ -184,7 +246,7 @@ const Landing: React.FC = () => {
                    {isLoading ? (
                       <>
                         <Loader2 size={20} className="mr-2 animate-spin" />
-                        Đợi hạnh phúc
+                        Đang xử lý...
                       </>
                    ) : (
                       <>

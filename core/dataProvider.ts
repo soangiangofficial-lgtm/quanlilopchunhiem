@@ -17,7 +17,7 @@ import {
   User
 } from './types';
 
-export type SyncStatus = 'IDLE' | 'SYNCING' | 'ERROR' | 'OFFLINE';
+export type SyncStatus = 'IDLE' | 'SYNCING' | 'ERROR' | 'OFFLINE' | 'NOT_CONFIGURED';
 
 export interface IDataProvider {
   // Initialization

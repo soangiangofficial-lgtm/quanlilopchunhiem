@@ -1,5 +1,5 @@
 {
-  "name": "gvcn_lmsv4(28/01/2026)",
+  "name": "gvcn_lmsv12(30/01/2026)_bao-mat_netlify",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -13,7 +13,9 @@
     "react-router-dom": "^7.12.0",
     "lucide-react": "^0.563.0",
     "react-dom": "^19.2.3",
-    "xlsx": "0.18.5"
+    "xlsx": "0.18.5",
+    "@vitejs/plugin-react": "^5.1.2",
+    "vite": "^7.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
